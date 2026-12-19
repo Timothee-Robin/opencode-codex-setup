@@ -201,19 +201,62 @@ async function main(argv) {
       throw err;
     }
 
-    const authHelperPath = path.join(codexHome, 'opencode-auth.js');
     const keyFilePath = path.join(codexHome, 'opencode-api-key.txt');
+    const packaged = Boolean(process.pkg);
+    let authCommand = process.execPath;
+    let authArgs = [];
     try {
       fs.mkdirSync(codexHome, { recursive: true });
-      const authSource = fs.readFileSync(path.join(__dirname, '..', 'assets', 'opencode-auth.js'), 'utf8');
-      fs.writeFileSync(authHelperPath, authSource, 'utf8');
       fs.writeFileSync(keyFilePath, apiKey, { encoding: 'utf8', mode: 0o600 });
       try {
         fs.chmodSync(keyFilePath, 0o600);
       } catch {
         // Windows ignores POSIX mode bits; the user profile directory already restricts access.
       }
-      ui.success(t('authHelperSaved', { path: authHelperPath }));
+      if (packaged) {
+        // Single-file executable: copy ourselves as the command-backed auth helper.
+        const helperExe = path.join(codexHome, process.platform === 'win32' ? 'opencode-auth.exe' : 'opencode-auth');
+        let shouldCopy = true;
+        try {
+          shouldCopy = !fs.existsSync(helperExe) || fs.statSync(helperExe).size !== fs.statSync(process.execPath).size;
+        } catch {
+          shouldCopy = true;
+        }
+        if (shouldCopy) {
+          const tmp = `${helperExe}.${process.pid}.tmp`;
+          fs.copyFileSync(process.execPath, tmp);
+          try {
+            fs.chmodSync(tmp, 0o755);
+          } catch {
+            // ignore on Windows
+          }
+          try {
+            if (fs.existsSync(helperExe)) fs.unlinkSync(helperExe);
+          } catch {
+            // existing helper may be in use; keep it if rename fails below
+          }
+          try {
+            fs.renameSync(tmp, helperExe);
+          } catch (renameErr) {
+            try {
+              fs.rmSync(tmp, { force: true });
+            } catch {
+              // ignore
+            }
+            if (!fs.existsSync(helperExe)) throw renameErr;
+          }
+        }
+        authCommand = helperExe;
+        authArgs = ['--print-api-key', keyFilePath];
+        ui.success(t('authHelperSaved', { path: helperExe }));
+      } else {
+        const authHelperPath = path.join(codexHome, 'opencode-auth.js');
+        const authSource = fs.readFileSync(path.join(__dirname, '..', 'assets', 'opencode-auth.js'), 'utf8');
+        fs.writeFileSync(authHelperPath, authSource, 'utf8');
+        authCommand = process.execPath;
+        authArgs = [authHelperPath];
+        ui.success(t('authHelperSaved', { path: authHelperPath }));
+      }
     } catch (err) {
       const message = err && err.message ? err.message : String(err);
       ui.error(t('authHelperSaveError', { message }));
@@ -229,8 +272,8 @@ async function main(argv) {
       baseUrl,
       catalogUrl,
       envKey: 'OPENCODE_API_KEY',
-      authCommand: process.execPath,
-      authArgs: [authHelperPath],
+      authCommand,
+      authArgs,
       authRefreshIntervalMs: 240000,
       authTimeoutMs: 15000,
     });

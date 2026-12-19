@@ -44,6 +44,12 @@ run.cmd
 
 The interface is in French or English depending on your system language (override with `--lang fr` / `--lang en`).
 
+### Standalone Windows executable (no Node.js required)
+
+Grab `opencode-codex-setup.exe` from the [latest GitHub release](https://github.com/Timothee-Robin/opencode-codex-setup/releases/latest) and double-click it (or run it from a terminal). It bundles Node.js and does not require installing anything else besides Codex itself.
+
+When the setup runs from the standalone executable, it copies itself to `$CODEX_HOME/opencode-auth.exe` and uses `--print-api-key` as Codex's command-backed auth helper, so the key keeps working even if you move or delete the original setup file.
+
 ### Options
 
 | Option | Description |
@@ -113,6 +119,15 @@ opencode-codex-setup/
 ```bash
 npm test
 ```
+
+## Building the standalone executable
+
+```bash
+npm install
+npm run build:exe
+```
+
+The output is `dist/opencode-codex-setup.exe`. Pushing a `v*` tag (or running the Release workflow manually) builds and attaches it to a GitHub release via `.github/workflows/release.yml`.
 
 ## Uninstall / roll back
 
