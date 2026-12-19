@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local environment / secrets
+.env
+.env.*
+opencode-api-key.txt
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.bak
+*.tmp
+.vscode/
+.idea/

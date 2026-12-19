@@ -1,0 +1,26 @@
+{
+  "name": "opencode-codex-setup",
+  "version": "1.0.0",
+  "description": "Portable setup tool that configures Codex to use OpenCode models with an OpenCode API key.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Timothee-Robin/opencode-codex-setup.git"
+  },
+  "homepage": "https://github.com/Timothee-Robin/opencode-codex-setup#readme",
+  "bugs": {
+    "url": "https://github.com/Timothee-Robin/opencode-codex-setup/issues"
+  },
+  "main": "index.js",
+  "bin": {
+    "opencode-codex-setup": "index.js"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "private": true
+}
