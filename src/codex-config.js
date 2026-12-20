@@ -23,29 +23,11 @@ function headerPath(line) {
 }
 
 function stripManagedBlocks(lines) {
-  const result = [];
-  let skipping = null;
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (skipping === TOP_START) {
-      if (trimmed === TOP_END) skipping = null;
-      continue;
-    }
-    if (skipping === PROVIDER_START) {
-      if (trimmed === PROVIDER_END) skipping = null;
-      continue;
-    }
-    if (trimmed === TOP_START) {
-      skipping = TOP_START;
-      continue;
-    }
-    if (trimmed === PROVIDER_START) {
-      skipping = PROVIDER_START;
-      continue;
-    }
-    result.push(line);
-  }
-  return result;
+  // Remove only our marker comments. Codex Desktop's TOML editor can add its own
+  // keys and tables between these markers (they stay attached to our trailing
+  // marker comment); those Codex-owned settings must be preserved.
+  const markers = new Set([TOP_START, TOP_END, PROVIDER_START, PROVIDER_END]);
+  return lines.filter((line) => !markers.has(line.trim()));
 }
 
 function splitSections(lines) {
@@ -86,6 +68,64 @@ function isManagedProviderSection(section, providerIds) {
   });
 }
 
+function readWindowsSandboxSetting(content) {
+  const lines = String(content || '').replace(/\r\n/g, '\n').split('\n');
+  let inWindowsTable = false;
+  for (const raw of lines) {
+    if (isTableHeader(raw)) {
+      inWindowsTable = headerPath(raw) === 'windows';
+      continue;
+    }
+    if (!inWindowsTable) continue;
+    const match = raw.match(/^\s*sandbox\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s#]+))/);
+    if (match) return match[1] ?? match[2] ?? match[3] ?? null;
+  }
+  return null;
+}
+
+function setWindowsSandbox(content, mode) {
+  const normalized = String(content || '').replace(/\r\n/g, '\n');
+  const hadTrailingNewline = normalized.endsWith('\n');
+  const lines = normalized.split('\n');
+  if (hadTrailingNewline) lines.pop();
+
+  const assignment = `sandbox = ${JSON.stringify(String(mode))}`;
+  let headerIndex = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (isTableHeader(lines[i]) && headerPath(lines[i]) === 'windows') {
+      headerIndex = i;
+      break;
+    }
+  }
+
+  if (headerIndex === -1) {
+    while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
+    if (lines.length > 0) lines.push('');
+    lines.push('[windows]', assignment);
+    return `${lines.join('\n')}\n`;
+  }
+
+  let sectionEnd = lines.length;
+  for (let i = headerIndex + 1; i < lines.length; i += 1) {
+    if (isTableHeader(lines[i])) {
+      sectionEnd = i;
+      break;
+    }
+  }
+
+  let replaced = false;
+  for (let i = headerIndex + 1; i < sectionEnd; i += 1) {
+    const match = lines[i].match(/^(\s*)sandbox\s*=/);
+    if (match) {
+      lines[i] = `${match[1]}${assignment}`;
+      replaced = true;
+      break;
+    }
+  }
+  if (!replaced) lines.splice(headerIndex + 1, 0, assignment);
+  return `${lines.join('\n')}\n`;
+}
+
 function buildConfig(options) {
   const {
     existingContent = '',
@@ -100,6 +140,7 @@ function buildConfig(options) {
     authArgs = [],
     authRefreshIntervalMs = 240000,
     authTimeoutMs = 15000,
+    windowsSandbox,
   } = options;
 
   const providers = [{ id: providerId, name: providerName }];
@@ -160,7 +201,8 @@ function buildConfig(options) {
   for (const lines of keptSections) parts.push(lines.join('\n'));
   parts.push(providerBlock.join('\n'));
 
-  return `${parts.join('\n\n')}\n`;
+  const content = `${parts.join('\n\n')}\n`;
+  return windowsSandbox ? setWindowsSandbox(content, windowsSandbox) : content;
 }
 
 function timestamp(date = new Date()) {
@@ -217,4 +259,6 @@ module.exports = {
   buildConfig,
   patchCodexConfig,
   readConfiguredModel,
+  readWindowsSandboxSetting,
+  setWindowsSandbox,
 };

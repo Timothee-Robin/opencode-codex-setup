@@ -1,6 +1,6 @@
 {
   "name": "opencode-codex-setup",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Portable setup tool that configures Codex to use OpenCode models with an OpenCode API key.",
   "repository": {
     "type": "git",

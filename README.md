@@ -19,7 +19,9 @@ It replaces the old session-reuse workaround: only a real OpenCode API key is us
 4. **Updates the Codex config** (`$CODEX_HOME/config.toml`, default `~/.codex/config.toml`):
    - primary provider `opencode-go` (plus an `opencode` alias with the same endpoint/key so older chats created with either id keep working) pointing to `https://opencode.ai/inference/openai/v1` with **command-backed auth** (`[model_providers.<id>.auth]`);
    - `model_catalog_url` pointing to OpenCode's Codex model catalog, refreshed live by Codex (on launch, on window focus, and through the background refresh worker) so models show up and can be selected in Codex's `/model` picker;
-   - default model = your current model if it is still in the catalog, otherwise the first model from the catalog.
+   - default model = your current model if it is still in the catalog, otherwise the first model from the catalog;
+   - **Windows sandbox check**: if the installed Codex Desktop Store package (MSIX) is one of the builds affected by the elevated-sandbox regression (Windows error 3/1920 when launching the sandbox command runner from `WindowsApps`, [openai/codex#69384](https://github.com/openai/codex/issues/69384) / [#65658](https://github.com/openai/codex/issues/65658)) and `config.toml` uses `[windows] sandbox = "elevated"` (or leaves it unset), the setup sets `[windows] sandbox = "unelevated"` so Codex commands work again. Fully quit Codex (tray → Exit) and reopen it afterwards; you can switch back to `"elevated"` once Codex is updated.
+   - Settings and sections added to `config.toml` by Codex (marketplaces, plugins, MCP servers, `[windows]`, `[desktop]`, `notify`, etc.) are preserved, even when Codex inserted them between the setup's marker comments.
 5. **Backs up** the previous Codex config before changing it (`config.toml.bak-YYYYMMDD-HHMMSS`).
 
 Nothing is hardcoded to your machine: the Codex home comes from `--codex-home`, then `CODEX_HOME`, then `~/.codex`. Codex is looked up on `PATH`, in the global npm prefix, in WinGet links, and in the Microsoft Store package (`Get-AppxPackage`).

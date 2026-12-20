@@ -5,7 +5,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { buildConfig, patchCodexConfig, readConfiguredModel } = require('../src/codex-config');
+const {
+  buildConfig,
+  patchCodexConfig,
+  readConfiguredModel,
+  readWindowsSandboxSetting,
+  setWindowsSandbox,
+} = require('../src/codex-config');
 
 const OPTIONS = {
   model: 'opencode-go/gpt-6-luna',
@@ -111,6 +117,100 @@ test('buildConfig replaces existing opencode provider sections and is idempotent
 
   const twice = buildConfig({ ...OPTIONS, existingContent: once });
   assert.equal(twice, once);
+});
+
+test('buildConfig preserves Codex-owned settings inserted inside managed marker blocks', () => {
+  const existing = [
+    '# >>> opencode-codex-setup >>>',
+    'notify = ["C:\\\\Codex\\\\codex-computer-use.exe", "turn-ended"]',
+    'model = "opencode-go/old"',
+    'model_provider = "opencode-go"',
+    'model_reasoning_effort = "high"',
+    '# <<< opencode-codex-setup <<<',
+    '',
+    '# >>> opencode-codex-setup provider >>>',
+    '[model_providers.opencode-go]',
+    'name = "Old OpenCode Go"',
+    'base_url = "https://old.example/v1"',
+    '',
+    '[marketplaces.openai-bundled]',
+    'source_type = "local"',
+    "source = 'C:\\\\Users\\\\test\\\\.codex\\\\.tmp\\\\bundled'",
+    '',
+    '[plugins."browser@openai-bundled"]',
+    'enabled = true',
+    '',
+    '[mcp_servers.node_repl]',
+    'command = "C:\\\\Program Files\\\\WindowsApps\\\\node_repl.exe"',
+    'args = []',
+    '',
+    '[windows]',
+    'sandbox = "elevated"',
+    '',
+    '[desktop]',
+    'conversationDetailMode = "STEPS_COMMANDS"',
+    '# <<< opencode-codex-setup provider <<<',
+    '',
+  ].join('\n');
+
+  const content = buildConfig({ ...OPTIONS, existingContent: existing });
+  assert.equal((content.match(/^model = /gm) || []).length, 1);
+  assert.equal((content.match(/^model_provider = /gm) || []).length, 1);
+  assert.match(content, /^model = "opencode-go\/gpt-6-luna"$/m);
+  assert.match(content, /^notify = \["C:\\\\Codex\\\\codex-computer-use\.exe", "turn-ended"\]$/m);
+  assert.match(content, /^model_reasoning_effort = "high"$/m);
+  assert.match(content, /\[marketplaces\.openai-bundled\]/);
+  assert.match(content, /source_type = "local"/);
+  assert.match(content, /\[plugins\."browser@openai-bundled"\]/);
+  assert.match(content, /\[mcp_servers\.node_repl\]/);
+  assert.match(content, /\[windows\]\nsandbox = "elevated"/);
+  assert.match(content, /\[desktop\]\nconversationDetailMode = "STEPS_COMMANDS"/);
+  assert.doesNotMatch(content, /old\.example/);
+  assert.equal((content.match(/# >>> opencode-codex-setup >>>/g) || []).length, 1);
+  assert.equal((content.match(/# >>> opencode-codex-setup provider >>>/g) || []).length, 1);
+
+  const firstTable = content.search(/^\[/m);
+  const notifyIndex = content.indexOf('notify = ');
+  const effortIndex = content.indexOf('model_reasoning_effort');
+  assert.ok(notifyIndex !== -1 && notifyIndex < firstTable);
+  assert.ok(effortIndex !== -1 && effortIndex < firstTable);
+  assert.equal(buildConfig({ ...OPTIONS, existingContent: content }), content);
+});
+
+test('buildConfig applies the windowsSandbox workaround and keeps other windows/desktop settings', () => {
+  const existing = [
+    '[windows]',
+    'sandbox = "elevated"',
+    '',
+    '[desktop]',
+    'conversationDetailMode = "STEPS_COMMANDS"',
+    '',
+  ].join('\n');
+
+  const content = buildConfig({ ...OPTIONS, existingContent: existing, windowsSandbox: 'unelevated' });
+  assert.match(content, /\[windows\]\nsandbox = "unelevated"/);
+  assert.match(content, /\[desktop\]\nconversationDetailMode = "STEPS_COMMANDS"/);
+  assert.equal(readWindowsSandboxSetting(content), 'unelevated');
+  assert.equal(buildConfig({ ...OPTIONS, existingContent: content, windowsSandbox: 'unelevated' }), content);
+});
+
+test('setWindowsSandbox updates, inserts and appends the windows sandbox setting', () => {
+  assert.equal(
+    setWindowsSandbox('[windows]\nsandbox = "elevated"\n\n[desktop]\nmode = "x"\n', 'unelevated'),
+    '[windows]\nsandbox = "unelevated"\n\n[desktop]\nmode = "x"\n'
+  );
+  assert.equal(
+    setWindowsSandbox('[windows]\nfoo = 1\n', 'unelevated'),
+    '[windows]\nsandbox = "unelevated"\nfoo = 1\n'
+  );
+  assert.equal(
+    setWindowsSandbox('[desktop]\nmode = "x"\n', 'unelevated'),
+    '[desktop]\nmode = "x"\n\n[windows]\nsandbox = "unelevated"\n'
+  );
+  assert.equal(setWindowsSandbox('', 'unelevated'), '[windows]\nsandbox = "unelevated"\n');
+  assert.equal(readWindowsSandboxSetting('[windows]\nsandbox = "elevated"\n'), 'elevated');
+  assert.equal(readWindowsSandboxSetting('[windows.sub]\nsandbox = "elevated"\n'), null);
+  assert.equal(readWindowsSandboxSetting('[desktop]\nsandbox = "elevated"\n'), null);
 });
 
 test('patchCodexConfig writes file, creates backup only when file existed, and reports changes', () => {

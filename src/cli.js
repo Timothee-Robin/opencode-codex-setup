@@ -10,6 +10,7 @@ const { detectCodex, installCodex } = require('./codex-install');
 const { getPersistedApiKey, setPersistedApiKey } = require('./env-store');
 const { fetchCodexModels, DEFAULT_CATALOG_URL, DEFAULT_INFERENCE_BASE_URL } = require('./opencode-api');
 const { patchCodexConfig, readConfiguredModel } = require('./codex-config');
+const { checkWindowsSandbox } = require('./windows-sandbox');
 
 function parseArgs(argv) {
   const args = {};
@@ -263,6 +264,7 @@ async function main(argv) {
       throw err;
     }
 
+    const sandboxCheck = checkWindowsSandbox({ configPath });
     const result = patchCodexConfig({
       configPath,
       model,
@@ -276,10 +278,20 @@ async function main(argv) {
       authArgs,
       authRefreshIntervalMs: 240000,
       authTimeoutMs: 15000,
+      windowsSandbox: sandboxCheck.needsFix ? sandboxCheck.recommendedSandbox : undefined,
     });
     if (result.changed) ui.success(t('configUpdated', { path: configPath }));
     else ui.info(t('configUnchanged', { path: configPath }));
     if (result.backupPath) ui.info(t('backupCreated', { path: result.backupPath }));
+    if (sandboxCheck.needsFix) {
+      ui.warn(t('windowsSandboxBug', { version: sandboxCheck.version || '?' }));
+      ui.success(
+        t('windowsSandboxFixed', {
+          sandbox: sandboxCheck.recommendedSandbox,
+          path: configPath,
+        })
+      );
+    }
 
     const chosen = models.find((item) => item.slug === model);
     ui.info(t('providerLabel', { provider: 'opencode-go (+ alias opencode)', baseUrl }));
